@@ -2,25 +2,27 @@
 
 OpenWebUI (chat UI) + LiteLLM (LLM proxy + Postgres) + SearXNG (search) +
 OpenMem/MemOS (shared memory: Neo4j + Qdrant + local embeddings) wired
-together as one Compose project.
+together as one Compose project, deployed behind Traefik.
 
 The root `docker-compose.yaml` assembles everything via `include:`, so this
-needs **Docker Compose v2.20+** (any recent Portainer bundles it).
+needs **Docker Compose v2.20+** (any recent Portainer bundles it). Routed
+services attach to the Docker host's external `traefik` network and publish
+their subdomains via container labels — no Traefik config changes required.
 
-## Services & ports
+## Services & routes
 
-| Service | Host port | Auth | Notes |
-| --- | --- | --- | --- |
-| `open-webui` | `3000` | own accounts | Chat UI; first registered user is admin |
-| `litellm` | `4000` | API key | Proxy UI is admin-only (master key) |
-| `searxng` | `8080` | none | Search API (`formats: html, json`) |
-| `openmem-memos` | `8000` | **none** | MemOS REST API — trusted LAN only |
-| `openmem-mcp` | `8002` | **none** | MCP endpoint `POST /mcp` — trusted LAN only |
-| `litellm-db`, `memos-neo4j`, `memos-qdrant`, `openmem-embedder`, `openmem-sync` | internal | — | never published |
+| Service | Where | Auth |
+| --- | --- | --- |
+| `open-webui` | https://openwebui.seanreichel.com (host loopback: `127.0.0.1:3000`) | own accounts |
+| `litellm` | https://litellm.seanreichel.com (host loopback: `127.0.0.1:4000`) | API key |
+| `searxng` | https://searxng.seanreichel.com | none |
+| `memos-mcp` | https://mcp.seanreichel.com/mcp (host loopback: `127.0.0.1:8002`) | basic auth (`MCP_BASICAUTH_USERS`) |
+| `memos`, `litellm-db`, `memos-neo4j`, `memos-qdrant`, `openmem-embedder`, `openmem-sync` | internal only (compose network) | — |
 
-The MCP server and MemOS API have no authentication; they are meant for this
-host/LAN. Don't put `8000`/`8002` on the internet without an auth layer in
-front (planned: Traefik basic-auth middleware on the MCP route).
+Host loopback binds exist for debugging **on the stack host itself** — they
+bypass Traefik (and the MCP basicauth). `searxng` and `memos` publish **no**
+host ports: 8080 belongs to Traefik's insecure-API publish and 8000 to
+Portainer's Edge tunnel port on the stack host.
 
 ## Environment
 
@@ -32,10 +34,18 @@ cp .env.example .env   # then edit
 
 Compose loads `.env` automatically; compose files guard the critical vars
 with `${VAR:?...}` so a missing secret fails the deploy loudly instead of
-silently running unauthenticated. Required: `WEBUI_SECRET_KEY`,
-`SEARXNG_SECRET`, `LITELLM_MASTER_KEY`, `CLINEPASS_API_KEY`,
-`TYPESAFE_API_KEY`, `OPENMEM_USER`, `OPENMEM_NEO4J_PASSWORD`
+silently misconfiguring. Required: `WEBUI_SECRET_KEY`, `SEARXNG_SECRET`,
+`LITELLM_MASTER_KEY`, `CLINEPASS_API_KEY`, `TYPESAFE_API_KEY`,
+`MCP_BASICAUTH_USERS`, `OPENMEM_USER`, `OPENMEM_NEO4J_PASSWORD`
 (plus `OPENMEM_WEBUI_API_KEY` for the OpenWebUI → OpenMem sync direction).
+
+Notes:
+- `MCP_BASICAUTH_USERS` is an htpasswd-style `user:bcrypt-hash` entry:
+  `htpasswd -bnBC 10 sean '<password>'`. For MCP clients, send
+  `"Authorization": "Basic $(printf 'sean:<password>' | base64)"`.
+- `OPENMEM_OPENCODE_DIR` must point at OpenCode's state **on the Docker
+  host**: `/home/sean/.local/share/opencode` on box, or the syncthing-synced
+  copy (e.g. `/docker-data/opencode-state`) when the stack runs on Shamshel.
 
 ## Running locally
 
@@ -43,50 +53,103 @@ silently running unauthenticated. Required: `WEBUI_SECRET_KEY`,
 docker compose up -d
 ```
 
-See `openmem/README.md` for the memory layer's details.
+Needs the external `traefik` network to exist (`docker network create
+traefik` if it doesn't). Unrouted services and all inter-service traffic
+are unaffected by Traefik. See `openmem/README.md` for the memory layer.
 
-## Deploying as a Portainer stack (from Git)
+## Deploying on Shamshel via Portainer (from Git)
 
-Portainer's web editor can only store a single compose file, so deploy from
-a repository — with the full tree checked out, `include:`, `build:` and the
-single `.env`-based secret plumbing all work unchanged:
+### One-time prerequisites
 
-1. **Push this project to a private Git repo.** `.env` is gitignored — never
-   commit it; the variables go into Portainer instead (step 3).
-2. Portainer → **Stacks → Add stack** → **Repository**. Point it at the repo,
-   set **Compose path** to `docker-compose.yaml`, add repo credentials.
-3. Enter all variables from `.env.example` (filled in with real values) in the
-   stack's **Environment variables** section.
-4. **Name the stack exactly `ai_stack`.** The stack name becomes the Compose
-   project name, so this is what makes it adopt the existing `ai_stack_*`
-   volumes instead of coming up empty.
-5. Deploy. Expected: 10 containers; `openmem-memos` takes up to ~2 min before
-   its healthcheck passes (embeddings may download on first start).
+1. **Traefik**: the existing instance already serves `*.seanreichel.com` on
+   `websecure` with the `myresolver` Cloudflare DNS-01 wildcard — the four
+   new subdomains need **no DNS or Traefik config changes**, only labels
+   (already in this repo).
+2. **Streaming timeouts**: add `serversTransport.respondingTimeouts.readTimeout: 0`
+   to the static config in the `docker-compose-portainer` collection
+   (`traefik/configs.yaml`). The 60s default will silently kill long/idle
+   LLM reasoning streams through `litellm.seanreichel.com`.
+3. **OpenCode state sync**: one-way syncthing (or an rsync timer) from
+   `box:/home/sean/.local/share/opencode` → e.g. `/docker-data/opencode-state`
+   on Shamshel; set `OPENMEM_OPENCODE_DIR` to that path. `openmem-sync`
+   snapshots the SQLite file read-only, so a minutes-level sync interval is
+   fine.
+4. Push this repo to its private remote (`.env` never gets committed).
 
-If the stack was previously run from the CLI, stop it first so container
-names don't conflict — **without** removing data:
+### First deploy
+
+1. Portainer → **Stacks → Add stack → Repository** → the ai_stack remote,
+   **Compose path** `docker-compose.yaml`, **name `ai_stack`** (also makes
+   the volume prefix match the migration below).
+2. Enter all variables from `.env.example` (filled in) in the stack's
+   **Environment variables**.
+3. Deploy — the first deploy **builds three images** (`openmem-memos`,
+   `openmem-mcp`, `openmem-sync`); `memos` then takes up to ~2 min before its
+   healthcheck passes (embeddings may download on first start).
+
+### Migrating existing data from box
+
+Keeps OpenWebUI chats/accounts, the LiteLLM DB, and memories. On box, with
+the stack stopped but volumes kept:
 
 ```bash
-docker compose down        # NO -v !
+docker compose down          # NO -v
+mkdir -p /tmp/ai_stack_migration && cd /tmp/ai_stack_migration
+for v in $(docker volume ls --format '{{.Name}}' | grep '^ai_stack_'); do
+  docker run --rm -v "$v:/data" -v "$PWD:/backup" alpine \
+    tar czf "/backup/$v.tar.gz" -C /data .
+done
+scp ai_stack_*.tar.gz <user>@<shamshel-host>:/tmp/
 ```
+
+On Shamshel: deploy the stack in Portainer (creates the named volumes),
+**stop it**, then seed the volumes and start again:
+
+```bash
+cd /tmp
+for f in ai_stack_*.tar.gz; do
+  v="${f%.tar.gz}"
+  docker run --rm -v "$v:/data" -v "$PWD:/backup" alpine \
+    tar xzf "/backup/$f" -C /data
+done
+```
+
+Skipping migration just starts the stack fresh — box keeps its volumes until
+you `docker compose down -v` there, so nothing is destroyed either way.
+
+### Client cutover (on box)
+
+```jsonc
+// ~/.config/opencode/opencode.json
+"openmem": {
+  "type": "remote",
+  "url": "https://mcp.seanreichel.com/mcp",
+  "headers": { "Authorization": "Basic <printf 'sean:<password>' | base64>" },
+  "enabled": true
+}
+```
+
+- OpenWebUI's MCP connection (`http://memos-mcp:8002/mcp`) stays
+  container-to-container — no change.
+- LiteLLM clients: base URL `https://litellm.seanreichel.com/v1` with a
+  virtual key minted in the LiteLLM UI (not the master key).
+- Verify: OpenWebUI shows existing chats, SearXNG searches, OpenCode sees
+  `openmem_list_memories`.
+- Box cleanup: `docker compose down` (keep volumes as backup); the unused
+  local `traefik` network can be removed later.
 
 ### Portainer redeploys
 
-Three images are **built from source** in this repo: `openmem-memos`,
-`openmem-mcp`, `openmem-sync`. "Update the stack" redeploys but does not
-rebuild images — after changing their code, run on the Docker host:
-
-```bash
-docker compose build    # same Docker daemon Portainer deploys to
-```
-
-(or delete the stale image so Compose rebuilds it), then update the stack.
+Three images are **built from source** in this repo. "Update the stack"
+redeploys but does not rebuild images — after changing their code, run
+`docker compose build` on the Shamshel Docker host (or delete the stale
+image so Compose rebuilds it), then update the stack.
 
 ## Known gaps / follow-ups
 
-- SearXNG's `base_url` still says `http://localhost:8080/` — update to the
-  LAN/domain URL when Traefik enters the picture.
+- The host loopback binds (`127.0.0.1:3000/4000/8002`) bypass Traefik and
+  the MCP basicauth — same-host, trusted context only.
 - LiteLLM's master key grants full admin; use it only for the UI and mint
-  per-client virtual keys for anything distributed LAN-wide.
-- Traefik domain routing (OpenWebUI, SearXNG, LiteLLM, MCP-with-auth) is the
-  next planned step.
+  per-client virtual keys for anything distributed.
+- OpenWebUI sessions survive the move as long as `WEBUI_SECRET_KEY` is the
+  same on both sides (one logout happened when it was rotated).

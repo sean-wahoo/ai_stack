@@ -25,8 +25,8 @@ the **shared context layer** between the apps in this stack:
 
 | Service | What it is | Port (host) |
 | --- | --- | --- |
-| `memos` | MemOS REST API (OpenAPI docs at `/docs`) | `8000` |
-| `memos-mcp` | MCP server (Streamable HTTP) — endpoint `http://memos-mcp:8002/mcp` | `8002` |
+| `memos` | MemOS REST API (OpenAPI docs at `/docs`) | internal (exec: `docker compose exec memos curl -s localhost:8000/health`) |
+| `memos-mcp` | MCP server (Streamable HTTP) — endpoint `https://mcp.seanreichel.com/mcp` (basic auth; loopback `http://127.0.0.1:8002/mcp` on the stack host) | `8002` behind Traefik |
 | `openmem-embedder` | TEI with `bge-small-en-v1.5` (384-dim, OpenAI-compatible) | internal |
 | `memos-neo4j`, `memos-qdrant` | MemOS graph & vector stores | internal |
 | `openmem-sync` | Ingests OpenCode sessions + OpenWebUI chats into MemOS | internal |
@@ -65,17 +65,26 @@ memories.
 
 ## Connect OpenCode
 
-Already wired in `~/.config/opencode/opencode.json`:
+Wired in `~/.config/opencode/opencode.json`. The MCP endpoint lives behind
+Traefik's basicauth (`MCP_BASICAUTH_USERS` in `.env`), so send the
+credentials as a header:
 
 ```json
 "mcp": {
   "openmem": {
     "type": "remote",
-    "url": "http://localhost:8002/mcp",
+    "url": "https://mcp.seanreichel.com/mcp",
+    "headers": {
+      "Authorization": "Basic <printf 'sean:<password>' | base64>"
+    },
     "enabled": true
   }
 }
 ```
+
+When OpenCode runs **on the stack host itself**, the loopback endpoint
+`http://localhost:8002/mcp` also works (no auth header needed — it bypasses
+Traefik).
 
 Restart OpenCode to pick the server up. The tools appear as
 `openmem_add_memory` / `openmem_search_memories` / `openmem_list_memories`;
@@ -125,13 +134,13 @@ docker compose logs -f memos
 # sync activity (what's being ingested)
 docker compose logs -f openmem-sync
 
-# browse/curl the memory API directly
-curl -s localhost:8000/health
-curl -s -X POST localhost:8000/product/search \
+# browse/curl the memory API directly (no host port: exec into the container)
+docker compose exec memos curl -s localhost:8000/health
+docker compose exec memos curl -s -X POST localhost:8000/product/search \
   -H 'Content-Type: application/json' \
   -d '{"user_id":"sean","query":"vue","top_k":5}'
 
-# MCP handshake check
+# MCP handshake check (from the stack host — loopback bypasses basicauth)
 curl -s -X POST localhost:8002/mcp \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
