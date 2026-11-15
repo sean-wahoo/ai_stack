@@ -1,0 +1,182 @@
+# OpenMem — shared memory / context service (MemOS) for the AI stack.
+#
+# Services:
+#   memos            MemOS REST API (built from pinned MemOS release)  :8000
+#   memos-mcp        MCP server (Streamable HTTP) for OpenWebUI/OpenCode :8002  -> /mcp
+#   openmem-embedder local embeddings (TEI, OpenAI-compatible /v1/embeddings)
+#   memos-neo4j      graph store for MemOS
+#   memos-qdrant     vector store for MemOS
+#   openmem-sync     ingests OpenCode sessions + OpenWebUI chats into MemOS
+#
+# LLM for memory extraction is served by the stack's LiteLLM proxy via the
+# `gpt-mem` model alias (added to litellm/litellm.yaml) so no external
+# AI keys are required.
+
+services:
+  memos:
+    build:
+      context: ./
+      dockerfile: memos.Dockerfile
+    image: ai_stack/openmem-memos:latest
+    container_name: openmem-memos
+    restart: unless-stopped
+    environment:
+      TZ: ${OPENMEM_TZ:-Etc/UTC}
+      # --- LLM (memory extraction / memory reader) via LiteLLM ---------
+      # Model names must start with a known family prefix (gpt*) so MemOS
+      # resolves them to the OPENAI_* credentials below.
+      OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
+      OPENAI_API_BASE: http://litellm:4000/v1
+      MOS_CHAT_MODEL: gpt-mem
+      MOS_CHAT_MODEL_PROVIDER: openai
+      MEMRADER_MODEL: gpt-mem
+      MEMRADER_API_KEY: ${LITELLM_MASTER_KEY}
+      MEMRADER_API_BASE: http://litellm:4000/v1
+      MEMREADER_GENERAL_MODEL: gpt-mem
+      # --- Embeddings via local TEI container ----------------------------
+      MOS_EMBEDDER_BACKEND: universal_api
+      MOS_EMBEDDER_PROVIDER: openai
+      MOS_EMBEDDER_MODEL: bge-small-en-v1.5
+      MOS_EMBEDDER_API_BASE: http://openmem-embedder:80/v1
+      MOS_EMBEDDER_API_KEY: EMPTY
+      EMBEDDING_DIMENSION: "384"
+      MOS_RERANKER_BACKEND: cosine_local
+      # --- Stores ---------------------------------------------------------
+      NEO4J_BACKEND: neo4j-community
+      NEO4J_URI: bolt://memos-neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: ${OPENMEM_NEO4J_PASSWORD:?set OPENMEM_NEO4J_PASSWORD in .env}
+      NEO4J_DB_NAME: neo4j
+      MOS_NEO4J_SHARED_DB: "false"
+      QDRANT_HOST: memos-qdrant
+      QDRANT_PORT: "6333"
+      # --- Behaviour ------------------------------------------------------
+      ASYNC_MODE: sync
+      MOS_ENABLE_DEFAULT_CUBE_CONFIG: "true"
+      MOS_ENABLE_SCHEDULER: "false"
+      ENABLE_CHAT_API: "false"
+      ENABLE_PREFERENCE_MEMORY: "false"
+      ENABLE_INTERNET: "false"
+      DEFAULT_USE_REDIS_QUEUE: "false"
+      MEMSCHEDULER_USE_REDIS_QUEUE: "false"
+      MOS_TEXT_MEM_TYPE: general_text
+      MEM_READER_BACKEND: simple_struct
+      # --- Local data ------------------------------------------------------
+      MOS_CUBE_PATH: /data/memos/cubes
+      MEMOS_BASE_PATH: /data/memos
+      FILE_LOCAL_PATH: /data/memos/files
+    volumes:
+      - openmem_memos_data:/data
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+    depends_on:
+      memos-neo4j:
+        condition: service_healthy
+      memos-qdrant:
+        condition: service_started
+      openmem-embedder:
+        condition: service_started
+
+  memos-mcp:
+    build:
+      context: ./mcp
+    image: ai_stack/openmem-mcp:latest
+    container_name: openmem-mcp
+    restart: unless-stopped
+    environment:
+      MEMOS_API_BASE_URL: http://memos:8000/product
+      OPENMEM_USER: ${OPENMEM_USER:?set OPENMEM_USER in .env}
+      OPENMEM_CUBE_ID: ${OPENMEM_CUBE_ID:-}
+      MEMOS_HTTP_TIMEOUT: "120"
+    ports:
+      - "8002:8002"
+    # Open the MCP port as soon as memos *starts* (not after its healthcheck
+    # passes): clients (OpenCode/OpenWebUI) only need the port for the MCP
+    # handshake, while memos' healthcheck start_period is up to 120s. Waiting
+    # for healthy here made OpenCode sessions started right after
+    # `docker compose up -d` fail to connect with ECONNREFUSED.
+    depends_on:
+      memos:
+        condition: service_started
+
+  openmem-embedder:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4
+    container_name: openmem-embedder
+    restart: unless-stopped
+    command:
+      - "--model-id"
+      - "BAAI/bge-small-en-v1.5"
+      - "--served-model-name"
+      - "bge-small-en-v1.5"
+      - "--auto-truncate"
+    volumes:
+      - openmem_embedder_cache:/data
+
+  memos-neo4j:
+    image: neo4j:5.26.6
+    container_name: openmem-neo4j
+    restart: unless-stopped
+    environment:
+      NEO4J_ACCEPT_LICENSE_AGREEMENT: "yes"
+      NEO4J_AUTH: "neo4j/${OPENMEM_NEO4J_PASSWORD:?set OPENMEM_NEO4J_PASSWORD in .env}"
+    volumes:
+      - openmem_neo4j_data:/data
+      - openmem_neo4j_logs:/logs
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:7474 || exit 1"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+
+  memos-qdrant:
+    image: qdrant/qdrant:v1.15.3
+    container_name: openmem-qdrant
+    restart: unless-stopped
+    volumes:
+      - openmem_qdrant_data:/qdrant/storage
+
+  openmem-sync:
+    build:
+      context: ./sync
+    image: ai_stack/openmem-sync:latest
+    container_name: openmem-sync
+    restart: unless-stopped
+    environment:
+      MEMOS_API_BASE: http://memos:8000/product
+      OPENMEM_USER: ${OPENMEM_USER:?set OPENMEM_USER in .env}
+      MEMOS_HTTP_TIMEOUT: "300"
+      # OpenCode source (local SQLite, mounted read-only below)
+      OPENCODE_DB: /host/opencode/opencode.db
+      # OpenWebUI source (REST API)
+      OPENWEBUI_BASE: http://open-webui:8080
+      OPENWEBUI_API_KEY: ${OPENMEM_WEBUI_API_KEY:-}
+      OPENWEBUI_EMAIL: ${OPENMEM_WEBUI_EMAIL:-}
+      OPENWEBUI_PASSWORD: ${OPENMEM_WEBUI_PASSWORD:-}
+      # Tunables
+      SYNC_INTERVAL_SEC: "60"
+      SYNC_QUIESCE_SEC: "180"
+      SYNC_BACKFILL_MAX: "10"
+    volumes:
+      # OpenCode's local state (sessions/messages live in opencode.db).
+      - ${OPENMEM_OPENCODE_DIR:-/home/sean/.local/share/opencode}:/host/opencode:ro
+      - openmem_sync_state:/state
+    depends_on:
+      memos:
+        condition: service_healthy
+      open-webui:
+        condition: service_started
+
+volumes:
+  openmem_memos_data:
+  openmem_embedder_cache:
+  openmem_neo4j_data:
+  openmem_neo4j_logs:
+  openmem_qdrant_data:
+  openmem_sync_state:

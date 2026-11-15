@@ -1,0 +1,101 @@
+services:
+  litellm:
+    image: ghcr.io/berriai/litellm
+    command:
+      - "--config"
+      - "/app/config.yaml"
+      - "--port"
+      - "4000"
+    container_name: litellm_proxy
+    # Secrets come from the stack environment (.env locally, Portainer stack
+    # env variables in deployment) — no separate env_file needed. config.yaml
+    # reads them via os.environ/<VAR>.
+    environment:
+      DATABASE_URL: "postgresql://litellm:litellm_password@db:5432/litellm"
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
+      CLINEPASS_API_KEY: ${CLINEPASS_API_KEY:?set CLINEPASS_API_KEY in .env}
+      TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:?set TYPESAFE_API_KEY in .env}
+      # Persist model config in the Postgres DB (editable via the proxy UI).
+      STORE_MODEL_IN_DB: "True"
+    ports:
+      - "4000:4000"
+    configs:
+      - source: litellm_config
+        target: /app/config.yaml
+      - source: litellm_config_settings
+        target: /app/config_settings.yaml
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16-alpine
+    container_name: litellm-db
+    environment:
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: litellm_password
+      POSTGRES_DB: litellm
+    volumes:
+      - litellm_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+volumes:
+  litellm_db_data:
+configs:
+  litellm_config_settings:
+    content: |
+      litellm_settings:
+        drop_params: true
+        set_verbose: false
+        telemetry: false
+      general_settings:
+        master_key: os.environ/LITELLM_MASTER_KEY
+  litellm_config:
+    content: |
+      include:
+        - /app/config_settings.yaml
+      model_list:
+        - model_name: assistant-kimi
+          litellm_params:
+            model: openai/cline-pass/kimi-k3
+            api_base: https://api.cline.bot/api/v1
+            api_key: os.environ/CLINEPASS_API_KEY
+            extra_headers:
+              X-Response-Format: openai
+
+        - model_name: assistant-fast
+          litellm_params:
+            model: openai/cline-pass/minimax-m3.1-flash
+            api_base: https://api.cline.bot/api/v1
+            api_key: os.environ/CLINEPASS_API_KEY
+            extra_headers:
+              X-Response-Format: openai
+
+        - model_name: assistant-reasoning
+          litellm_params:
+            model: openai/cline-pass/deepseek-v4-pro
+            api_base: https://api.cline.bot/api/v1
+            api_key: os.environ/CLINEPASS_API_KEY
+            extra_headers:
+              X-Response-Format: openai
+
+        # Dedicated alias for OpenMem (MemOS) memory extraction. MemOS routes
+        # LLM credentials by model-name family (gpt* -> OpenAI-compatible),
+        # so this is named gpt-mem and points at the same fast model as
+        # assistant-fast behind LiteLLM.
+        - model_name: gpt-mem
+          litellm_params:
+            model: openai/cline-pass/minimax-m3.1-flash
+            api_base: https://api.cline.bot/api/v1
+            api_key: os.environ/CLINEPASS_API_KEY
+            extra_headers:
+              X-Response-Format: openai
+
+        - model_name: jev
+          litellm_params:
+            model: typesafe/jev-latest
+            api_key: os.environ/TYPESAFE_API_KEY

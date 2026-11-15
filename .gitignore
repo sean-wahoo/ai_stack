@@ -1,0 +1,10 @@
+# Secrets — never commit. For repo-based Portainer stacks, provide these via
+# the stack's environment variables (see .env.example for the full list).
+.env
+
+# Python
+__pycache__/
+*.pyc
+
+# Editor / OS junk
+.DS_Store

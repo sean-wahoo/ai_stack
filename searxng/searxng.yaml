@@ -1,0 +1,30 @@
+services:
+  searxng:
+    image: docker.io/searxng/searxng:latest
+    container_name: searxng
+    ports:
+      - "8080:8080"
+    volumes:
+      - searxng_config:/etc/searxng
+      - searxng_data:/var/cache/searxng
+    configs:
+      - source: searxng_settings
+        target: /etc/searxng/settings.yml
+    environment:
+      - SEARXNG_BASE_URL=http://localhost:8080/
+    restart: unless-stopped
+volumes:
+  searxng_config:
+  searxng_data:
+configs:
+  searxng_settings:
+    content: |
+      use_default_settings: true
+      server:
+        base_url: http://localhost:8080/
+        secret_key: "${SEARXNG_SECRET:?set SEARXNG_SECRET in .env}"
+        image_proxy: true
+      search:
+        formats:
+          - html
+          - json

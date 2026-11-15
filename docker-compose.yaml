@@ -1,0 +1,20 @@
+# AI stack — OpenWebUI + LiteLLM + SearXNG + OpenMem (MemOS) as a single
+# Compose project assembled via include: (requires Docker Compose v2.20+,
+# which any recent Portainer bundles).
+#
+# Portainer deployment notes:
+#   * Deploy as a "stack from Git repository" — the web editor can only hold
+#     one compose file, but include:/env/build all resolve fine from a repo.
+#   * Name the stack exactly `ai_stack`: the stack name becomes the Compose
+#     project name, so this is what makes it adopt the existing `ai_stack_*`
+#     volumes instead of coming up empty.
+#   * Secrets are read from .env locally; .env is gitignored, so provide the
+#     variables listed in .env.example in the stack's environment section.
+
+name: ai_stack
+
+include:
+  - openwebui/openwebui.yaml
+  - litellm/litellm.yaml
+  - searxng/searxng.yaml
+  - openmem/openmem.yaml
