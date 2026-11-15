@@ -25,12 +25,12 @@ services:
       # --- LLM (memory extraction / memory reader) via LiteLLM ---------
       # Model names must start with a known family prefix (gpt*) so MemOS
       # resolves them to the OPENAI_* credentials below.
-      OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
+      OPENAI_API_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
       OPENAI_API_BASE: http://litellm:4000/v1
       MOS_CHAT_MODEL: gpt-mem
       MOS_CHAT_MODEL_PROVIDER: openai
       MEMRADER_MODEL: gpt-mem
-      MEMRADER_API_KEY: ${LITELLM_MASTER_KEY}
+      MEMRADER_API_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
       MEMRADER_API_BASE: http://litellm:4000/v1
       MEMREADER_GENERAL_MODEL: gpt-mem
       # --- Embeddings via local TEI container ----------------------------
