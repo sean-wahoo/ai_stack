@@ -18,7 +18,9 @@ services:
       # Persist model config in the Postgres DB (editable via the proxy UI).
       STORE_MODEL_IN_DB: "True"
     ports:
-      - "4000:4000"
+      # Same-host debug bind; bypasses Traefik. Everything else uses
+      # https://litellm.seanreichel.com.
+      - "127.0.0.1:4000:4000"
     configs:
       - source: litellm_config
         target: /app/config.yaml
@@ -29,6 +31,21 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      - default
+      - traefik
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.litellm.rule=Host(`litellm.seanreichel.com`)"
+      - "traefik.http.routers.litellm.entrypoints=websecure"
+      - "traefik.http.routers.litellm.tls.certresolver=myresolver"
+      - "traefik.http.services.litellm.loadbalancer.server.port=4000"
+      - "glance.name=LiteLLM"
+      - "glance.icon=sh:litellm"
+      - "glance.url=https://litellm.seanreichel.com"
+      - "glance.description=LLM Proxy (key auth)"
+      - "glance.category=ai"
+      - "glance.hide=false"
   db:
     image: postgres:16-alpine
     container_name: litellm-db

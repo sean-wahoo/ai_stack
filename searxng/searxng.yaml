@@ -2,8 +2,8 @@ services:
   searxng:
     image: docker.io/searxng/searxng:latest
     container_name: searxng
-    ports:
-      - "8080:8080"
+    # No host port: 8080 on the stack host belongs to Traefik's (insecure API)
+    # publish. Reachable at https://searxng.seanreichel.com instead.
     volumes:
       - searxng_config:/etc/searxng
       - searxng_data:/var/cache/searxng
@@ -11,7 +11,22 @@ services:
       - source: searxng_settings
         target: /etc/searxng/settings.yml
     environment:
-      - SEARXNG_BASE_URL=http://localhost:8080/
+      - SEARXNG_BASE_URL=${SEARXNG_BASE_URL:-https://searxng.seanreichel.com/}
+    networks:
+      - default
+      - traefik
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.searxng.rule=Host(`searxng.seanreichel.com`)"
+      - "traefik.http.routers.searxng.entrypoints=websecure"
+      - "traefik.http.routers.searxng.tls.certresolver=myresolver"
+      - "traefik.http.services.searxng.loadbalancer.server.port=8080"
+      - "glance.name=SearXNG"
+      - "glance.icon=sh:searxng"
+      - "glance.url=https://searxng.seanreichel.com"
+      - "glance.description=Private Meta-Search"
+      - "glance.category=ai"
+      - "glance.hide=false"
     restart: unless-stopped
 volumes:
   searxng_config:
@@ -21,7 +36,7 @@ configs:
     content: |
       use_default_settings: true
       server:
-        base_url: http://localhost:8080/
+        base_url: ${SEARXNG_BASE_URL:-https://searxng.seanreichel.com/}
         secret_key: "${SEARXNG_SECRET:?set SEARXNG_SECRET in .env}"
         image_proxy: true
       search:

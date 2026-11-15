@@ -67,8 +67,10 @@ services:
       FILE_LOCAL_PATH: /data/memos/files
     volumes:
       - openmem_memos_data:/data
-    ports:
-      - "8000:8000"
+    # No host port: the API is unauthenticated, and host 8000 is Portainer's
+    # Edge tunnel port on the stack host. In-stack consumers (memos-mcp,
+    # openmem-sync) reach it over the compose network. Debug with:
+    #   docker compose exec memos curl -s localhost:8000/health
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
       interval: 15s
@@ -95,7 +97,28 @@ services:
       OPENMEM_CUBE_ID: ${OPENMEM_CUBE_ID:-}
       MEMOS_HTTP_TIMEOUT: "120"
     ports:
-      - "8002:8002"
+      # Same-host debug bind; bypasses the Traefik basicauth below. All other
+      # clients use https://mcp.seanreichel.com/mcp.
+      - "127.0.0.1:8002:8002"
+    networks:
+      - default
+      - traefik
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.mcp.rule=Host(`mcp.seanreichel.com`)"
+      - "traefik.http.routers.mcp.entrypoints=websecure"
+      - "traefik.http.routers.mcp.tls.certresolver=myresolver"
+      - "traefik.http.routers.mcp.middlewares=mcp-basicauth"
+      # htpasswd-style "user:bcrypt-hash" — see MCP_BASICAUTH_USERS in
+      # .env.example ($ in the hash survive .env interpolation verbatim).
+      - "traefik.http.middlewares.mcp-basicauth.basicauth.users=${MCP_BASICAUTH_USERS:?set MCP_BASICAUTH_USERS in .env}"
+      - "traefik.http.services.mcp.loadbalancer.server.port=8002"
+      - "glance.name=OpenMem"
+      - "glance.icon=sh:memos"
+      - "glance.url=https://mcp.seanreichel.com"
+      - "glance.description=Shared Memory (MCP)"
+      - "glance.category=ai"
+      - "glance.hide=false"
     # Open the MCP port as soon as memos *starts* (not after its healthcheck
     # passes): clients (OpenCode/OpenWebUI) only need the port for the MCP
     # handshake, while memos' healthcheck start_period is up to 120s. Waiting

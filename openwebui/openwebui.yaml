@@ -3,7 +3,9 @@ services:
     image: ghcr.io/open-webui/open-webui:main
     container_name: open-webui
     ports:
-      - "3000:8080"
+      # Same-host debug bind; bypasses Traefik. LAN/remote clients use
+      # https://openwebui.seanreichel.com.
+      - "127.0.0.1:3000:8080"
     volumes:
       - open-webui:/app/backend/data
     extra_hosts:
@@ -12,6 +14,21 @@ services:
       # Signs login sessions/JWTs. Changing the value logs out all users.
       # Generate with: openssl rand -hex 32
       - WEBUI_SECRET_KEY=${WEBUI_SECRET_KEY:?set WEBUI_SECRET_KEY in .env}
+    networks:
+      - default
+      - traefik
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.openwebui.rule=Host(`openwebui.seanreichel.com`)"
+      - "traefik.http.routers.openwebui.entrypoints=websecure"
+      - "traefik.http.routers.openwebui.tls.certresolver=myresolver"
+      - "traefik.http.services.openwebui.loadbalancer.server.port=8080"
+      - "glance.name=OpenWebUI"
+      - "glance.icon=sh:open-webui"
+      - "glance.url=https://openwebui.seanreichel.com"
+      - "glance.description=AI Chat (LLMs via LiteLLM)"
+      - "glance.category=ai"
+      - "glance.hide=false"
     restart: unless-stopped
 volumes:
   open-webui:

@@ -2,12 +2,15 @@
 # Compose project assembled via include: (requires Docker Compose v2.20+,
 # which any recent Portainer bundles).
 #
-# Portainer deployment notes:
-#   * Deploy as a "stack from Git repository" — the web editor can only hold
-#     one compose file, but include:/env/build all resolve fine from a repo.
-#   * Name the stack exactly `ai_stack`: the stack name becomes the Compose
-#     project name, so this is what makes it adopt the existing `ai_stack_*`
-#     volumes instead of coming up empty.
+# Deployment model (full runbook in README.md):
+#   * Runs on the Shamshel Docker host as a Portainer stack, behind its
+#     Traefik: routed services attach to the external `traefik` network and
+#     publish *.seanreichel.com subdomains via container labels
+#     (websecure entrypoint, wildcard cert from the `myresolver`
+#     Cloudflare DNS-01 resolver).
+#   * Deploy as a "stack from Git repository" and name the stack exactly
+#     `ai_stack` — the stack name is the Compose project name, so it matches
+#     the `ai_stack_*` volume prefix.
 #   * Secrets are read from .env locally; .env is gitignored, so provide the
 #     variables listed in .env.example in the stack's environment section.
 
@@ -18,3 +21,11 @@ include:
   - litellm/litellm.yaml
   - searxng/searxng.yaml
   - openmem/openmem.yaml
+
+networks:
+  # Traefik's network on the Docker host (Shamshel). Routed services join it
+  # in addition to the default network, so inter-stack traffic keeps using
+  # the default network with service-name DNS.
+  traefik:
+    name: traefik
+    external: true
