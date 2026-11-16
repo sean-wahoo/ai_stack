@@ -15,7 +15,7 @@ the **shared context layer** between the apps in this stack:
 ```
                          ┌──────────────────┐
  OpenWebUI ──MCP──────►   │                  │   REST    ┌─────────────┐
- (chat UI, :3000)         │  memos-mcp :8002 │ ────────► │ memos :8000 │──► memos-neo4j (graph)
+ (chat UI, :3005)         │  memos-mcp :8002 │ ────────► │ memos :8000 │──► memos-neo4j (graph)
  OpenCode  ──MCP──────►   │  Streamable HTTP │  /product │ (MemOS API) │──► memos-qdrant (vector)
  (localhost:8002)         └──────────────────┘           └─────────────┘──► openmem-embedder (TEI)
         ▲                                 ▲                      ▲

@@ -5,7 +5,7 @@ services:
     ports:
       # Same-host debug bind; bypasses Traefik. LAN/remote clients use
       # https://openwebui.seanreichel.com.
-      - "127.0.0.1:3000:8080"
+      - "127.0.0.1:3005:8080"
     volumes:
       - open-webui:/app/backend/data
     extra_hosts:

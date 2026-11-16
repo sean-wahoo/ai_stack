@@ -13,7 +13,7 @@ their subdomains via container labels — no Traefik config changes required.
 
 | Service | Where | Auth |
 | --- | --- | --- |
-| `open-webui` | https://openwebui.seanreichel.com (host loopback: `127.0.0.1:3000`) | own accounts |
+| `open-webui` | https://openwebui.seanreichel.com (host loopback: `127.0.0.1:3005`) | own accounts |
 | `litellm` | https://litellm.seanreichel.com (host loopback: `127.0.0.1:4000`) | API key |
 | `searxng` | https://searxng.seanreichel.com | none |
 | `memos-mcp` | https://mcp.seanreichel.com/mcp (host loopback: `127.0.0.1:8002`) | basic auth (`MCP_BASICAUTH_USERS`) |
@@ -159,7 +159,7 @@ image so Compose rebuilds it), then update the stack.
 
 ## Known gaps / follow-ups
 
-- The host loopback binds (`127.0.0.1:3000/4000/8002`) bypass Traefik and
+- The host loopback binds (`127.0.0.1:3005/4000/8002`) bypass Traefik and
   the MCP basicauth — same-host, trusted context only.
 - LiteLLM's master key grants full admin; use it only for the UI and mint
   per-client virtual keys for anything distributed.
