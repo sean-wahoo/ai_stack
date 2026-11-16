@@ -1,6 +1,6 @@
 services:
   litellm:
-    image: ghcr.io/berriai/litellm
+    image: ghcr.io/berriai/litellm:1.108.0
     command:
       - "--config"
       - "/app/config.yaml"
@@ -112,7 +112,32 @@ configs:
             extra_headers:
               X-Response-Format: openai
 
+        # Jev (TypeSafe cloud): the decision model that classifies prompts
+        # for the `assistant` auto-router below. Served by TypeSafe's hosted
+        # API — needs a real TYPESAFE_API_KEY; until one is set the router
+        # below silently falls back to heuristic scoring.
         - model_name: jev
           litellm_params:
             model: typesafe/jev-latest
             api_key: os.environ/TYPESAFE_API_KEY
+
+        # Personalized interface model for OpenWebUI: classifies each prompt
+        # (Jev) into a complexity tier and dispatches to the matching model.
+        # Requires LiteLLM >= 1.106 (image pinned above).
+        - model_name: assistant
+          litellm_params:
+            model: auto_router/complexity_router
+            complexity_router_default_model: assistant-kimi
+            complexity_router_config:
+              classifier_type: oss_classifier
+              opensource_classifier_config:
+                provider: jev
+                model: jev-latest
+                timeout_ms: 3000
+              tiers:
+                SIMPLE: assistant-fast
+                MEDIUM: assistant-kimi
+                COMPLEX: assistant-reasoning
+                REASONING: assistant-reasoning
+              # Missing/invalid key => built-in heuristic scoring; chats keep working.
+              classifier_fallback: heuristic

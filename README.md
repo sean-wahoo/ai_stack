@@ -24,6 +24,18 @@ bypass Traefik (and the MCP basicauth). `searxng` and `memos` publish **no**
 host ports: 8080 belongs to Traefik's insecure-API publish and 8000 to
 Portainer's Edge tunnel port on the stack host.
 
+## The `assistant` auto-router model
+
+LiteLLM serves a virtual model named `assistant`: TypeSafe's Jev decision
+model (`TYPESAFE_API_KEY`) classifies each prompt into a complexity tier and
+the router dispatches — SIMPLE → `assistant-fast`, MEDIUM →
+`assistant-kimi`, COMPLEX/REASONING → `assistant-reasoning`. Pick it in
+OpenWebUI like any other model; if your OpenWebUI key is model-restricted,
+allow `assistant` on it. Without a valid TypeSafe key the router silently
+falls back to the built-in heuristic scorer (check
+`x-litellm-complexity-router-cause` in the response headers to see which
+classifier ran), so a placeholder key still yields a working model.
+
 ## Environment
 
 Copy the template and fill in real values — every secret lives in one place:
