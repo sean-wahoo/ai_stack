@@ -69,6 +69,16 @@ configs:
         drop_params: true
         set_verbose: false
         telemetry: false
+      router_settings:
+        # Cloud tiers (and the `assistant` auto-router) drop to box's local
+        # model on error/timeout/ratelimit. num_retries: 0 keeps the wait to
+        # a single 60s attempt before the local model takes over.
+        num_retries: 0
+        fallbacks:
+          - assistant: ["assistant-local"]
+          - assistant-fast: ["assistant-local"]
+          - assistant-kimi: ["assistant-local"]
+          - assistant-reasoning: ["assistant-local"]
       general_settings:
         master_key: os.environ/LITELLM_MASTER_KEY
   litellm_config:
@@ -81,6 +91,7 @@ configs:
             model: openai/cline-pass/kimi-k3
             api_base: https://api.cline.bot/api/v1
             api_key: os.environ/CLINEPASS_API_KEY
+            timeout: 60
             extra_headers:
               X-Response-Format: openai
 
@@ -89,6 +100,7 @@ configs:
             model: openai/cline-pass/minimax-m3.1-flash
             api_base: https://api.cline.bot/api/v1
             api_key: os.environ/CLINEPASS_API_KEY
+            timeout: 60
             extra_headers:
               X-Response-Format: openai
 
@@ -97,8 +109,20 @@ configs:
             model: openai/cline-pass/deepseek-v4-pro
             api_base: https://api.cline.bot/api/v1
             api_key: os.environ/CLINEPASS_API_KEY
+            timeout: 60
             extra_headers:
               X-Response-Format: openai
+
+        # Local fallback on box: RX 6700 XT serving qwen3:8b through Ollama
+        # (Vulkan/RADV backend — deliberately not ROCm, see README notes).
+        # Catches cloud tier failures via router_settings.fallbacks and is
+        # also pickable directly in OpenWebUI as an offline model. Only
+        # works while box is up; if it isn't, the original cloud error
+        # surfaces instead.
+        - model_name: assistant-local
+          litellm_params:
+            model: ollama/qwen3:8b
+            api_base: http://10.69.1.81:11434
 
         # Dedicated alias for OpenMem (MemOS) memory extraction. MemOS routes
         # LLM credentials by model-name family (gpt* -> OpenAI-compatible),
