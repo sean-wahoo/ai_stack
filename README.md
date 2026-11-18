@@ -36,6 +36,26 @@ falls back to the built-in heuristic scorer (check
 `x-litellm-complexity-router-cause` in the response headers to see which
 classifier ran), so a placeholder key still yields a working model.
 
+### Local fallback (`assistant-local`)
+
+When a cloud tier under `assistant` fails or stalls for 60s, LiteLLM falls back
+to `assistant-local`: qwen3:8b served by Ollama **on box** at
+`http://10.69.1.81:11434` (the model is also directly pickable in OpenWebUI as
+an offline mode). The Ollama container runs with `OLLAMA_VULKAN=1` and
+`/dev/dri/renderD128` — **Vulkan/RADV on the RX 6700 XT, not ROCm**. Consumer
+gfx1031 has fragile ROCm support; Vulkan is the reliable path here.
+
+The container is a standalone Compose project on box (`~/projects/ollama-local`),
+deliberately **not** in this stack's `include:` — it has to run where the GPU is.
+Host systemd Ollama is disabled to free port 11434; the container reuses
+`/var/lib/ollama` (no re-download) and keeps the model resident
+(`OLLAMA_KEEP_ALIVE=-1`).
+
+**Dependency:** if box is off or that container is down, the fallback target is
+unreachable and LiteLLM surfaces the original cloud error — other models are
+unaffected. Keep box's `10.69.1.81` address static, or update `api_base` in
+`litellm/litellm.yaml`.
+
 ## Environment
 
 Copy the template and fill in real values — every secret lives in one place:
