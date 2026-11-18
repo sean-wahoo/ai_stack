@@ -115,14 +115,18 @@ configs:
 
         # Local fallback on box: RX 6700 XT serving qwen3:8b through Ollama
         # (Vulkan/RADV backend — deliberately not ROCm, see README notes).
+        # Uses Ollama's OpenAI-compatible /v1 endpoint so LiteLLM preserves
+        # system/user message roles (the ollama/ provider flattens them into
+        # a single /api/generate prompt, hurting the Burroughs system prompt).
         # Catches cloud tier failures via router_settings.fallbacks and is
         # also pickable directly in OpenWebUI as an offline model. Only
         # works while box is up; if it isn't, the original cloud error
         # surfaces instead.
         - model_name: assistant-local
           litellm_params:
-            model: ollama/qwen3:8b
-            api_base: http://10.69.1.81:11434
+            model: openai/qwen3:8b
+            api_base: http://10.69.1.81:11434/v1
+            api_key: ollama
 
         # Dedicated alias for OpenMem (MemOS) memory extraction. MemOS routes
         # LLM credentials by model-name family (gpt* -> OpenAI-compatible),
