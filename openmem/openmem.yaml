@@ -18,6 +18,10 @@ services:
       context: ./
       dockerfile: memos.Dockerfile
     image: ai_stack/openmem-memos:latest
+    # Local-only image: never published to a registry. `pull_policy: never`
+    # makes `docker compose pull` (incl. Portainer's pull phase) skip it;
+    # Compose still builds it from `build:` when it is missing locally.
+    pull_policy: never
     container_name: openmem-memos
     restart: unless-stopped
     environment:
@@ -89,6 +93,7 @@ services:
     build:
       context: ./mcp
     image: ai_stack/openmem-mcp:latest
+    pull_policy: never  # local build only — see memos above
     container_name: openmem-mcp
     restart: unless-stopped
     environment:
@@ -169,6 +174,7 @@ services:
     build:
       context: ./sync
     image: ai_stack/openmem-sync:latest
+    pull_policy: never  # local build only — see memos above
     container_name: openmem-sync
     restart: unless-stopped
     environment:

@@ -179,6 +179,15 @@ redeploys but does not rebuild images — after changing their code, run
 `docker compose build` on the Shamshel Docker host (or delete the stale
 image so Compose rebuilds it), then update the stack.
 
+These three services carry `pull_policy: never` in `openmem/openmem.yaml`
+because their `ai_stack/openmem-*` tags are never pushed to a registry.
+Portainer's **Pull latest images / Pull image before deployment** toggle
+runs `docker compose pull`, which would otherwise fail with
+`pull access denied for ai_stack/openmem-...` on every deploy. The policy
+makes Compose skip those three during the pull phase (registry images still
+pull normally) and build/reuse them locally on `up` — so the toggle can
+stay enabled.
+
 ## Known gaps / follow-ups
 
 - The host loopback binds (`127.0.0.1:3005/4000/8002`) bypass Traefik and
