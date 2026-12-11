@@ -13,7 +13,7 @@ services:
     environment:
       DATABASE_URL: "postgresql://litellm:litellm_password@db:5432/litellm"
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
-      CLINEPASS_API_KEY: ${CLINEPASS_API_KEY:?set CLINEPASS_API_KEY in .env}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set OPENROUTER_API_KEY in .env}
       TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:?set TYPESAFE_API_KEY in .env}
       # OpenAI-compatible endpoint of the Ollama server behind the local
       # fallback model (assistant-local). Override in .env / Portainer stack
@@ -92,32 +92,28 @@ configs:
       include:
         - /app/config_settings.yaml
       model_list:
+        # Cloud tiers run through OpenRouter (one key, usage billed per token
+        # from prepaid credits - cap it with a spending limit on the key). The
+        # alias names are load-bearing: OpenWebUI, the auto-router tiers and
+        # the fallback map above reference them by name, so swapping a model
+        # means changing only its `model:` line.
         - model_name: assistant-kimi
           litellm_params:
-            model: openai/cline-pass/kimi-k3
-            api_base: https://api.cline.bot/api/v1
-            api_key: os.environ/CLINEPASS_API_KEY
+            model: openrouter/moonshotai/kimi-k3
+            api_key: os.environ/OPENROUTER_API_KEY
             timeout: 60
-            extra_headers:
-              X-Response-Format: openai
 
         - model_name: assistant-fast
           litellm_params:
-            model: openai/cline-pass/minimax-m3.1-flash
-            api_base: https://api.cline.bot/api/v1
-            api_key: os.environ/CLINEPASS_API_KEY
+            model: openrouter/minimax/minimax-m3.1-flash
+            api_key: os.environ/OPENROUTER_API_KEY
             timeout: 60
-            extra_headers:
-              X-Response-Format: openai
 
         - model_name: assistant-reasoning
           litellm_params:
-            model: openai/cline-pass/deepseek-v4-pro
-            api_base: https://api.cline.bot/api/v1
-            api_key: os.environ/CLINEPASS_API_KEY
+            model: openrouter/deepseek/deepseek-v4-pro
+            api_key: os.environ/OPENROUTER_API_KEY
             timeout: 60
-            extra_headers:
-              X-Response-Format: openai
 
         # Local fallback on box: RX 6700 XT serving qwen3:8b through Ollama
         # (Vulkan/RADV backend — deliberately not ROCm, see README notes).
@@ -145,11 +141,8 @@ configs:
         # assistant-fast behind LiteLLM.
         - model_name: gpt-mem
           litellm_params:
-            model: openai/cline-pass/minimax-m3.1-flash
-            api_base: https://api.cline.bot/api/v1
-            api_key: os.environ/CLINEPASS_API_KEY
-            extra_headers:
-              X-Response-Format: openai
+            model: openrouter/minimax/minimax-m3.1-flash
+            api_key: os.environ/OPENROUTER_API_KEY
 
         # Jev (TypeSafe cloud): the decision model that classifies prompts
         # for the `assistant` auto-router below. Served by TypeSafe's hosted
