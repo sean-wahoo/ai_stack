@@ -49,8 +49,11 @@ gfx1031 has fragile ROCm support; Vulkan is the reliable path here.
 The container is a standalone Compose project on box (`~/projects/ollama-local`),
 deliberately **not** in this stack's `include:` — it has to run where the GPU is.
 Host systemd Ollama is disabled to free port 11434; the container reuses
-`/var/lib/ollama` (no re-download) and keeps the model resident
-(`OLLAMA_KEEP_ALIVE=-1`).
+`/var/lib/ollama` (no re-download), keeps the model resident for 30 minutes
+after the last request (`OLLAMA_KEEP_ALIVE=30m`), and caps context at 8192
+(`OLLAMA_CONTEXT_LENGTH=8192`). `assistant-local` sends
+`reasoning_effort: "none"` so qwen3:8b's default thinking mode doesn't consume
+the whole 8192-token context and return empty content.
 
 **Dependency:** if box is off or that container is down, the fallback target is
 unreachable and LiteLLM surfaces the original cloud error — other models are

@@ -132,6 +132,10 @@ configs:
             model: openai/qwen3:8b
             api_base: os.environ/ASSISTANT_LOCAL_API_BASE
             api_key: ollama
+            # qwen3:8b defaults to thinking ON. Without this, a plain /v1
+            # request burns the whole 8192-token context on reasoning and
+            # returns empty content. "none" maps to think:false in Ollama.
+            reasoning_effort: "none"
 
         # Dedicated alias for OpenMem (MemOS) memory extraction. MemOS routes
         # LLM credentials by model-name family (gpt* -> OpenAI-compatible),
