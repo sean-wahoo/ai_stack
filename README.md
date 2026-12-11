@@ -34,7 +34,15 @@ OpenWebUI like any other model; if your OpenWebUI key is model-restricted,
 allow `assistant` on it. Without a valid TypeSafe key the router silently
 falls back to the built-in heuristic scorer (check
 `x-litellm-complexity-router-cause` in the response headers to see which
-classifier ran), so a placeholder key still yields a working model.
+classifier ran), so a placeholder key still yields a working model. If the
+classifier/router itself fails, `assistant` falls back to `assistant-fast`
+(cloud) rather than silently switching to the local box; the cloud tiers still
+fall back to `assistant-local` on their own errors.
+
+Web search is on by default (`DEFAULT_INTERFACE_SETTINGS`) so price/news
+questions use SearXNG instead of stale model knowledge; turn it off per chat
+with the globe toggle. Chat titles and other background tasks run on
+`assistant-fast` (`TASK_MODEL_EXTERNAL`) so naming a chat stays fast.
 
 ### Local fallback (`assistant-local`)
 

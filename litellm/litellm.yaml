@@ -79,7 +79,9 @@ configs:
         # a single 60s attempt before the local model takes over.
         num_retries: 0
         fallbacks:
-          - assistant: ["assistant-local"]
+          # If Jev/classification fails, prefer a cloud tier — the local box
+          # is a last resort, not a silent replacement for the cloud router.
+          - assistant: ["assistant-fast"]
           - assistant-fast: ["assistant-local"]
           - assistant-kimi: ["assistant-local"]
           - assistant-reasoning: ["assistant-local"]

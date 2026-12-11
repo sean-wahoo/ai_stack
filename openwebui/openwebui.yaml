@@ -14,6 +14,13 @@ services:
       # Signs login sessions/JWTs. Changing the value logs out all users.
       # Generate with: openssl rand -hex 32
       - WEBUI_SECRET_KEY=${WEBUI_SECRET_KEY:?set WEBUI_SECRET_KEY in .env}
+      # Background tasks (chat titles, tags) run on a fast cloud model. Left
+      # unset, OpenWebUI titles with the selected chat model — the local
+      # model or the assistant auto-router makes naming take seconds.
+      - TASK_MODEL_EXTERNAL=assistant-fast
+      # Fresh-fact questions (prices, news) need web search; without this the
+      # globe toggle is off per chat by default. Still toggleable in the UI.
+      - 'DEFAULT_INTERFACE_SETTINGS={"webSearch":"always"}'
     networks:
       - default
       - traefik
