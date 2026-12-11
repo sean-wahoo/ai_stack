@@ -39,10 +39,14 @@ classifier/router itself fails, `assistant` falls back to `assistant-fast`
 (cloud) rather than silently switching to the local box; the cloud tiers still
 fall back to `assistant-local` on their own errors.
 
-Web search is on by default (`DEFAULT_INTERFACE_SETTINGS`) so price/news
-questions use SearXNG instead of stale model knowledge; turn it off per chat
-with the globe toggle. Chat titles and other background tasks run on
-`assistant-fast` (`TASK_MODEL_EXTERNAL`) so naming a chat stays fast.
+Web search and the task/title model are **DB-backed OpenWebUI settings**, not
+compose env vars (existing config rows override env defaults): set
+Settings → Interface → Web Search to **Always**, Admin → Settings → System
+Model → Title Generation to `assistant-fast`, and in Admin → Settings → Web
+Search enable "bypass web loader" and "bypass embedding/retrieval" so a search
+returns in seconds rather than scraping full pages. On `assistant-local`, set
+the model's function calling to **legacy** — qwen3:8b does not reliably emit
+native tool calls, so web search never ran with native FC.
 
 ### Local fallback (`assistant-local`)
 
