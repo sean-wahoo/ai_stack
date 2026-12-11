@@ -84,7 +84,7 @@ cp .env.example .env   # then edit
 Compose loads `.env` automatically; compose files guard the critical vars
 with `${VAR:?...}` so a missing secret fails the deploy loudly instead of
 silently misconfiguring. Required: `WEBUI_SECRET_KEY`, `SEARXNG_SECRET`,
-`LITELLM_MASTER_KEY`, `CLINEPASS_API_KEY`, `TYPESAFE_API_KEY`,
+`LITELLM_MASTER_KEY`, `OPENROUTER_API_KEY`, `TYPESAFE_API_KEY`,
 `MCP_BASICAUTH_USERS`, `OPENMEM_USER`, `OPENMEM_NEO4J_PASSWORD`
 (plus `OPENMEM_WEBUI_API_KEY` for the OpenWebUI → OpenMem sync direction).
 
