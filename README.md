@@ -39,9 +39,10 @@ classifier ran), so a placeholder key still yields a working model.
 ### Local fallback (`assistant-local`)
 
 When a cloud tier under `assistant` fails or stalls for 60s, LiteLLM falls back
-to `assistant-local`: qwen3:8b served by Ollama **on box** at
-`http://10.69.1.81:11434` (the model is also directly pickable in OpenWebUI as
-an offline mode). The Ollama container runs with `OLLAMA_VULKAN=1` and
+to `assistant-local`: qwen3:8b served by Ollama **on box**, at the OpenAI-compatible
+`/v1` endpoint set by `ASSISTANT_LOCAL_API_BASE` (default
+`http://10.69.1.80:11434/v1`; the model is also directly pickable in OpenWebUI
+as an offline mode). The Ollama container runs with `OLLAMA_VULKAN=1` and
 `/dev/dri/renderD128` — **Vulkan/RADV on the RX 6700 XT, not ROCm**. Consumer
 gfx1031 has fragile ROCm support; Vulkan is the reliable path here.
 
@@ -53,7 +54,8 @@ Host systemd Ollama is disabled to free port 11434; the container reuses
 
 **Dependency:** if box is off or that container is down, the fallback target is
 unreachable and LiteLLM surfaces the original cloud error — other models are
-unaffected. Keep box's `10.69.1.81` address static, or update `api_base` in
+unaffected. If box's address changes, set `ASSISTANT_LOCAL_API_BASE` in `.env`
+(or in the Portainer stack's environment) instead of editing
 `litellm/litellm.yaml`.
 
 ## Environment

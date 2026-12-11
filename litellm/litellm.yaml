@@ -15,6 +15,10 @@ services:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
       CLINEPASS_API_KEY: ${CLINEPASS_API_KEY:?set CLINEPASS_API_KEY in .env}
       TYPESAFE_API_KEY: ${TYPESAFE_API_KEY:?set TYPESAFE_API_KEY in .env}
+      # OpenAI-compatible endpoint of the Ollama server behind the local
+      # fallback model (assistant-local). Override in .env / Portainer stack
+      # env when the GPU host moves; the default keeps current behaviour.
+      ASSISTANT_LOCAL_API_BASE: ${ASSISTANT_LOCAL_API_BASE:-http://10.69.1.80:11434/v1}
       # Persist model config in the Postgres DB (editable via the proxy UI).
       STORE_MODEL_IN_DB: "True"
     ports:
@@ -121,11 +125,12 @@ configs:
         # Catches cloud tier failures via router_settings.fallbacks and is
         # also pickable directly in OpenWebUI as an offline model. Only
         # works while box is up; if it isn't, the original cloud error
-        # surfaces instead.
+        # surfaces instead. The endpoint comes from ASSISTANT_LOCAL_API_BASE
+        # (with a default in the compose service above).
         - model_name: assistant-local
           litellm_params:
             model: openai/qwen3:8b
-            api_base: http://10.69.1.81:11434/v1
+            api_base: os.environ/ASSISTANT_LOCAL_API_BASE
             api_key: ollama
 
         # Dedicated alias for OpenMem (MemOS) memory extraction. MemOS routes
